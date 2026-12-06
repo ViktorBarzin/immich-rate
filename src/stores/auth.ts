@@ -23,6 +23,8 @@ export const useAuthStore = defineStore('auth', () => {
   // Docker image with IMMICH_URL: the Immich API is reachable on this app's own origin
   const useBuiltInProxy = window.__IMMICH_SWIPE__?.proxy === true
   const configuredServerUrl = readConfiguredServerUrl()
+  // The proxy adds the API key of the signed-in person; only possible with the built-in proxy
+  const serverKey = useBuiltInProxy && window.__IMMICH_SWIPE__?.serverKey === true
 
   function readStoredConfig(): ImmichConfig | null {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -42,7 +44,12 @@ export const useAuthStore = defineStore('auth', () => {
 
   function loadConfig() {
     const config = readStoredConfig()
-    if (config && config.serverUrl && config.apiKey) {
+    if (serverKey) {
+      serverUrl.value = configuredServerUrl || window.location.origin
+      apiKey.value = ''
+      currentUserName.value = config?.userName || ''
+      hasStoredConfig.value = true
+    } else if (config && config.serverUrl && config.apiKey) {
       serverUrl.value = config.serverUrl
       apiKey.value = config.apiKey
       currentUserName.value = config.userName || ''
@@ -89,7 +96,7 @@ export const useAuthStore = defineStore('auth', () => {
     return readStoredConfig()
   }
 
-  const isLoggedIn = computed(() => serverUrl.value.length > 0 && apiKey.value.length > 0)
+  const isLoggedIn = computed(() => serverUrl.value.length > 0 && (serverKey || apiKey.value.length > 0))
 
   // Immich server base URL without /api suffix
   const immichBaseUrl = computed(() => {
@@ -118,6 +125,7 @@ export const useAuthStore = defineStore('auth', () => {
     immichBaseUrl,
     apiBaseUrl,
     useBuiltInProxy,
+    serverKey,
     configuredServerUrl,
     setConfig,
     setUserName,

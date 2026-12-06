@@ -7,5 +7,8 @@ interface Window {
     proxy?: boolean
     // Immich URL as people open it (IMMICH_PUBLIC_URL); used for "Open in Immich"
     serverUrl?: string
+    // true: the proxy adds an API key for the person signed in at the reverse proxy, so the
+    // browser holds no key (IMMICH_RATE_USER_KEYS)
+    serverKey?: boolean
   }
 }

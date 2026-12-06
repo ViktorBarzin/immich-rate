@@ -88,9 +88,23 @@ docker run -p 2293:80 \
 |---|---|---|
 | `IMMICH_URL` | yes, for the proxy | Where the container reaches Immich. Without it the browser calls Immich directly, which needs CORS headers on Immich. |
 | `IMMICH_PUBLIC_URL` | no | The Immich URL as people open it. With it, the sign-in form asks only for an API key, and "Open in Immich" links there. |
+| `IMMICH_RATE_USER_KEYS` | no | Path of a file with one `<email> <api key>` per line. See "Keys on the server". |
 
-Both take scheme, host and optional port only; the container stops at start with a message if a
-value has another form. `docker/smoke-test.sh <image>` checks a built image.
+The two URLs take scheme, host and optional port only; the container stops at start with a
+message if a value has another form.
+
+### Keys on the server
+
+Behind a reverse proxy that signs people in and sends `X-authentik-email` (Authentik forward
+auth), the container can hold the API keys. For an email in the `IMMICH_RATE_USER_KEYS` file,
+the proxy adds that person's key to every `/api/` request, and the page opens without the
+sign-in form. The key never reaches the browser. People not in the file paste their own key as
+before. A request marked `X-Auth-Fallback` (a break-glass sign-in) never gets a server key.
+
+Use it only when every request reaches the container through that reverse proxy, and the proxy
+removes `X-authentik-email` from client requests (Traefik `forwardAuth` with the header in
+`authResponseHeaders` does). Otherwise anyone who can reach the container can send the header.
+Restrict the container's network to the proxy, for example with a Kubernetes NetworkPolicy. `docker/smoke-test.sh <image>` checks a built image.
 
 ## Development
 

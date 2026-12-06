@@ -32,7 +32,7 @@ async function load(src: string) {
   const current = new AbortController()
   controller = current
   try {
-    const response = await fetch(src, { headers: { 'x-api-key': authStore.apiKey }, signal: current.signal })
+    const response = await fetch(src, { headers: authStore.apiKey ? { 'x-api-key': authStore.apiKey } : {}, signal: current.signal })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const blob = await response.blob()
     if (current.signal.aborted) return

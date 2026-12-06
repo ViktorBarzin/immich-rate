@@ -40,6 +40,15 @@ get() {
   docker exec "$NAME-$1" wget -qO- --header "x-api-key: smoke-key" "http://127.0.0.1$2"
 }
 
+# get_as <suffix> <path> <header>...: GET with extra request headers
+get_as() {
+  c=$1
+  path=$2
+  shift 2
+  set -- --header "x-api-key: smoke-key" "$@"
+  docker exec "$NAME-$c" wget -qO- "$@" "http://127.0.0.1$path"
+}
+
 wait_ready() {
   i=0
   until get "$1" /config.js >/dev/null 2>&1; do
@@ -74,6 +83,9 @@ server {
 }
 EOF
 chmod 644 "$STUB_DIR/default.conf"
+printf '# people signed in at the reverse proxy\nAlice@Example.com server-key-1\r\n\n' > "$STUB_DIR/user-keys"
+printf 'alice@example.com\n' > "$STUB_DIR/bad-keys"
+chmod 644 "$STUB_DIR/user-keys" "$STUB_DIR/bad-keys"
 
 docker network create "$NAME" >/dev/null
 docker run -d --name "$NAME-immich" --network "$NAME" --network-alias immich-server \
@@ -82,7 +94,9 @@ docker run -d --name "$NAME-immich" --network "$NAME" --network-alias immich-ser
 start proxied -e IMMICH_URL=http://immich-server:2283/
 start public -e IMMICH_URL=http://immich-server:2283 -e IMMICH_PUBLIC_URL=https://photos.example.com/
 start direct
-for c in proxied public direct; do
+start keys -e IMMICH_URL=http://immich-server:2283 -e IMMICH_RATE_USER_KEYS=/keys \
+  -v "$STUB_DIR/user-keys:/keys:ro"
+for c in proxied public direct keys; do
   wait_ready "$c"
 done
 
@@ -102,6 +116,28 @@ expect_direct direct
 get direct / | grep -q 'config.js' || fail "index.html does not load config.js"
 docker exec "$NAME-direct" wget -qS -O /dev/null http://127.0.0.1/manifest.webmanifest 2>&1 \
   | grep -qi 'content-type: application/manifest+json' || fail "manifest served with the wrong content type"
+echo "ok"
+
+echo "== IMMICH_RATE_USER_KEYS: the proxy adds the key of the signed-in person"
+get proxied /config.js | grep -q 'serverKey: false' || fail "config.js should announce no server key: $(get proxied /config.js)"
+get_as keys /config.js --header "X-authentik-email: alice@example.com" | grep -q 'serverKey: true' \
+  || fail "config.js should announce the server key for a known email"
+get_as keys /api/users/me --header "X-authentik-email: alice@example.com" | grep -q '"key":"server-key-1"' \
+  || fail "the server key was not added for a known email"
+get keys /config.js | grep -q 'serverKey: false' || fail "config.js announces a server key without a sign-in"
+get keys /api/users/me | grep -q '"key":"smoke-key"' || fail "the browser key was not forwarded without a sign-in"
+get_as keys /api/users/me --header "X-authentik-email: bob@example.com" | grep -q '"key":"smoke-key"' \
+  || fail "the browser key was not forwarded for an unknown email"
+get_as keys /api/users/me --header "X-authentik-email: alice@example.com" --header "X-Auth-Fallback: true" \
+  | grep -q '"key":"smoke-key"' || fail "the server key was added for a break-glass sign-in"
+echo "ok"
+
+echo "== invalid IMMICH_RATE_USER_KEYS stops the container"
+if output=$(docker run --rm -e IMMICH_URL=http://immich-server:2283 -e IMMICH_RATE_USER_KEYS=/keys \
+  -v "$STUB_DIR/bad-keys:/keys:ro" "$IMAGE" 2>&1); then
+  fail "container started with an invalid IMMICH_RATE_USER_KEYS file"
+fi
+echo "$output" | grep -q 'error: IMMICH_RATE_USER_KEYS line 1' || fail "missing error message: $output"
 echo "ok"
 
 echo "== invalid IMMICH_URL stops the container"

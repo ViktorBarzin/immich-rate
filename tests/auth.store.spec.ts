@@ -45,4 +45,20 @@ describe('auth store', () => {
     window.__IMMICH_SWIPE__ = { proxy: true, serverUrl: 'javascript:alert(1)' }
     expect(useAuthStore().configuredServerUrl).toBe('')
   })
+
+  it('is signed in without a stored key when the server adds the key', () => {
+    window.__IMMICH_SWIPE__ = { proxy: true, serverKey: true, serverUrl: 'https://photos.example.com' }
+    const auth = useAuthStore()
+    expect(auth.serverKey).toBe(true)
+    expect(auth.isLoggedIn).toBe(true)
+    expect(auth.apiKey).toBe('')
+    expect(auth.apiBaseUrl).toBe(`${window.location.origin}/api`)
+  })
+
+  it('ignores a server key without the built-in proxy', () => {
+    window.__IMMICH_SWIPE__ = { proxy: false, serverKey: true }
+    const auth = useAuthStore()
+    expect(auth.serverKey).toBe(false)
+    expect(auth.isLoggedIn).toBe(false)
+  })
 })

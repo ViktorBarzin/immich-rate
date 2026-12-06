@@ -78,4 +78,20 @@ describe('useImmich error messages', () => {
       delete window.__IMMICH_SWIPE__
     }
   })
+
+  it('sends no x-api-key when the server adds the key', async () => {
+    window.__IMMICH_SWIPE__ = { proxy: true, serverKey: true }
+    try {
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => json({ name: 'Alice' }, 200))
+      vi.stubGlobal('fetch', fetchMock)
+      const immich = useImmich()
+      expect(await immich.testConnection()).toBe(true)
+      const init = fetchMock.mock.calls[0][1]
+      expect(new Headers(init.headers).has('x-api-key')).toBe(false)
+      expect(immich.getAuthHeaders()).toEqual({})
+      expect(useAuthStore().currentUserName).toBe('Alice')
+    } finally {
+      delete window.__IMMICH_SWIPE__
+    }
+  })
 })

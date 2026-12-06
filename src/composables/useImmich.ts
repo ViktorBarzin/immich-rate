@@ -67,7 +67,7 @@ export function useImmich() {
       throw new Error(`Invalid Immich server URL "${authStore.serverUrl}": it must start with http:// or https://`)
     }
     const headers: HeadersInit = {
-      'x-api-key': authStore.apiKey,
+      ...getAuthHeaders(),
       'Accept': 'application/json',
       ...options.headers,
     }
@@ -129,8 +129,9 @@ export function useImmich() {
     return `${authStore.apiBaseUrl}/people/${personId}/thumbnail`
   }
 
+  // Empty when the built-in proxy adds the key (server key mode)
   function getAuthHeaders(): Record<string, string> {
-    return { 'x-api-key': authStore.apiKey }
+    return authStore.apiKey ? { 'x-api-key': authStore.apiKey } : {}
   }
 
   async function fetchAlbums(): Promise<ImmichAlbum[]> {

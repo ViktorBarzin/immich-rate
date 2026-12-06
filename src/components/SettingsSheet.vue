@@ -87,6 +87,7 @@ const serverHost = computed(() => {
           <p class="truncate text-sm text-muted">{{ serverHost }}</p>
         </div>
         <button
+          v-if="!authStore.serverKey"
           type="button"
           class="shrink-0 rounded-full bg-field px-4 py-2 text-sm font-medium transition-colors hover:bg-field-strong"
           @click="emit('logout')"

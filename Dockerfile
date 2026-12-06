@@ -16,6 +16,7 @@ FROM nginx:alpine
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/immich-rate-user-keys.conf /etc/nginx/conf.d/immich-rate-user-keys.conf
 
 # Runtime config (built-in Immich API proxy from IMMICH_URL, Immich link from IMMICH_PUBLIC_URL),
 # runs before nginx starts. sed: tolerate CRLF line endings from Windows checkouts.

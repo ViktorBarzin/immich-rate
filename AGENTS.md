@@ -19,10 +19,12 @@ delete or trash an asset.
 - `src/composables/useRateGesture.ts` pointer events on the card; a tap is reported from the
   following `click` so a sheet it opens is not closed by that click.
 - `src/composables/useImmich.ts` API client (`x-api-key`), error texts, albums, people.
-- `src/stores/` auth (manual sign-in only), preferences (queue per device), skipped photos, ui.
+- `src/stores/` auth (pasted key, or server key mode with no key in the browser), preferences (queue per device), skipped photos, ui.
 - `mock/fakeImmich.ts` in-memory Immich for tests and `npm run dev:fake`.
 - `docker/40-immich-swipe.sh` writes the nginx runtime config: `/api/` proxy to `IMMICH_URL`,
-  and `IMMICH_PUBLIC_URL` into `/config.js` (`window.__IMMICH_SWIPE__ = { proxy, serverUrl }`).
+  and `IMMICH_PUBLIC_URL` into `/config.js` (`window.__IMMICH_SWIPE__ = { proxy, serverUrl, serverKey }`).
+  With `IMMICH_RATE_USER_KEYS` it also writes `conf.d/immich-rate-user-keys.conf`, a map from
+  `X-authentik-email` to an API key that the proxy sets as `x-api-key` (README, "Keys on the server").
 
 ## Rules
 
