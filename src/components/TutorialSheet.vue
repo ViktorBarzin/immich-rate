@@ -10,14 +10,14 @@ const steps = [
     tone: 'bg-favorite/15 text-favorite',
     title: 'Drag right for stars',
     text: 'The further you drag, the more stars, up to 5. Let go to save. 5 stars also makes it a favourite.',
-    keys: 'Or press → until the stars are right, then Enter; or press 1–5',
+    keys: 'Or press → until the stars are right and wait a moment; or press 1–5',
   },
   {
     icon: '✕',
     tone: 'bg-delete/15 text-delete',
     title: 'Drag left to reject',
     text: 'The photo is marked as rejected in Immich. Nothing is deleted. Let go near the middle to cancel.',
-    keys: 'Or press ← then Enter, or R',
+    keys: 'Or press ← and wait a moment, or R',
   },
   {
     icon: '↓',
@@ -38,7 +38,7 @@ const steps = [
     tone: 'bg-field text-fg',
     title: 'Undo',
     text: 'Puts back the old rating and favourite of every photo the last action changed.',
-    keys: 'Or press U / Ctrl+Z',
+    keys: 'Or press Ctrl+Z, Cmd+Z or U',
   },
 ]
 </script>

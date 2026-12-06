@@ -4,8 +4,8 @@ import { useRateQueue } from '@/composables/useRateQueue'
 import { useImmich } from '@/composables/useImmich'
 import { usePreferencesStore } from '@/stores/preferences'
 import type { Rating } from '@/lib/rating'
-import { CLOSED_SLIDER, keyAction } from '@/lib/keys'
-import type { KeySlider } from '@/lib/keys'
+import { keyAction } from '@/lib/keys'
+import { SLIDER_SAVE_DELAY_MS, useKeySlider } from '@/composables/useKeySlider'
 import AppHeader from '@/components/AppHeader.vue'
 import RateCard from '@/components/RateCard.vue'
 import BurstSheet from '@/components/BurstSheet.vue'
@@ -19,18 +19,18 @@ const { getAssetThumbnailUrl, getAuthHeaders } = useImmich()
 
 const showQueuePicker = ref(false)
 const showBurst = ref(false)
-// The slider that the arrow keys move
-const keySlider = ref<KeySlider>(CLOSED_SLIDER)
+// The slider that the arrow keys move; it saves by itself once the arrows stop
+const { slider: keySlider, moves: keySliderMoves, move: moveKeySlider, close: closeKeySlider } = useKeySlider(rate)
 
 function rate(rating: Rating) {
   showBurst.value = false
-  keySlider.value = CLOSED_SLIDER
+  closeKeySlider()
   queue.rate(rating)
 }
 
 function skip() {
   showBurst.value = false
-  keySlider.value = CLOSED_SLIDER
+  closeKeySlider()
   queue.skip()
 }
 
@@ -48,8 +48,9 @@ function isTyping(): boolean {
   return active instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)
 }
 
-// Computer keys (src/lib/keys.ts): arrows move the slider and Enter or Space saves; 1-5 stars,
-// R or Backspace reject, ArrowDown skip, B burst, U or Ctrl+Z undo
+// Computer keys (src/lib/keys.ts): arrows move the slider, which saves once they stop (Enter or
+// Space saves at once, Esc cancels); 1-5 stars, R or Backspace reject, ArrowDown skip, B burst,
+// U, Ctrl+Z or Cmd+Z undo
 function handleKeydown(e: KeyboardEvent) {
   // Sheets (settings, queue, tutorial, burst) own the keyboard while open, not while closing
   if (document.querySelector('[role="dialog"]:not(.sheet-leave-active)') || isTyping()) return
@@ -57,7 +58,7 @@ function handleKeydown(e: KeyboardEvent) {
   if (action.kind === 'none') return
   if (action.kind === 'undo') {
     e.preventDefault()
-    keySlider.value = CLOSED_SLIDER
+    closeKeySlider()
     queue.undo()
     return
   }
@@ -66,15 +67,15 @@ function handleKeydown(e: KeyboardEvent) {
   if (action.kind === 'rate') rate(action.rating)
   else if (action.kind === 'skip') skip()
   else if (action.kind === 'burst') openBurst()
-  else if (action.kind === 'slide') keySlider.value = action.slider
-  else keySlider.value = CLOSED_SLIDER
+  else if (action.kind === 'slide') moveKeySlider(action.slider)
+  else closeKeySlider()
 }
 
 // A new photo starts with the slider closed
 watch(
   () => card.value?.assets[card.value.shown]?.id,
   () => {
-    keySlider.value = CLOSED_SLIDER
+    closeKeySlider()
   }
 )
 
@@ -143,6 +144,8 @@ onUnmounted(() => {
             :card="card"
             :show-rating="preferences.queue.rerate"
             :key-slider="keySlider"
+            :key-slider-moves="keySliderMoves"
+            :key-slider-delay-ms="SLIDER_SAVE_DELAY_MS"
             @rate="rate"
             @skip="skip"
             @tap="openBurst"
@@ -157,7 +160,7 @@ onUnmounted(() => {
             :disabled="!canUndo"
             class="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-raised text-fg shadow-lg shadow-black/5 ring-1 ring-line transition active:scale-90 disabled:opacity-35 dark:bg-surface dark:shadow-none"
             aria-label="Undo last action"
-            :title="canUndo ? 'Undo (U)' : 'Nothing to undo'"
+            :title="canUndo ? 'Undo (U, Ctrl+Z or Cmd+Z)' : 'Nothing to undo'"
             @click="queue.undo()"
           >
             <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -167,7 +170,7 @@ onUnmounted(() => {
           <p class="min-w-0 flex-1 text-center text-xs leading-snug text-muted">
             <span class="text-delete">← reject</span> · <span class="text-favorite">stars →</span> · ↓ skip
             <span v-if="card && card.assets.length > 1"> · tap for burst</span>
-            <span class="hidden pointer-fine:inline"> · keys ← → Enter, 1–5, R, ↓, U</span>
+            <span class="hidden pointer-fine:inline"> · keys ← →, 1–5, R, ↓, Ctrl/Cmd+Z</span>
           </p>
           <button
             type="button"

@@ -18,6 +18,10 @@ const props = defineProps<{
   showRating: boolean
   // The slider that the arrow keys move (computer keyboard)
   keySlider: KeySlider
+  // Arrow presses so far, restarts the countdown bar
+  keySliderMoves: number
+  // Pause after the last arrow before the value saves
+  keySliderDelayMs: number
 }>()
 
 const emit = defineEmits<{
@@ -157,7 +161,15 @@ function slotLabel(rating: Rating): string {
       >
         <StarRow v-if="preview !== -1" :value="preview" :max="5" class="text-2xl" />
         <span class="text-2xl font-black tracking-wide">{{ ratingLabel(preview) }}</span>
-        <span v-if="!dragging" class="text-sm font-medium opacity-90">Enter to save · Esc to cancel</span>
+        <span v-if="!dragging" class="text-sm font-medium opacity-90">Saving… Esc to cancel</span>
+        <!-- Countdown to the save; restarts on each arrow press -->
+        <span v-if="!dragging" class="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/30">
+          <span
+            :key="keySliderMoves"
+            class="key-countdown block h-full rounded-full bg-white"
+            :style="{ animationDuration: `${keySliderDelayMs}ms` }"
+          />
+        </span>
       </div>
       <div v-else class="rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-white">
         {{ dragging ? 'Release to cancel' : '← reject · stars →' }}
@@ -202,3 +214,20 @@ function slotLabel(rating: Rating): string {
     </div>
   </div>
 </template>
+
+<style scoped>
+.key-countdown {
+  animation-name: key-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes key-countdown {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+</style>
