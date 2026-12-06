@@ -7,6 +7,7 @@ import { ratingStateOf } from '@/lib/actions'
 import { RATINGS, ratingLabel } from '@/lib/rating'
 import type { Rating } from '@/lib/rating'
 import type { Gesture } from '@/lib/gesture'
+import type { KeySlider } from '@/lib/keys'
 import type { QueueCard } from '@/composables/useRateQueue'
 import AuthImage from '@/components/AuthImage.vue'
 import StarRow from '@/components/StarRow.vue'
@@ -15,6 +16,8 @@ const props = defineProps<{
   card: QueueCard
   // Re-rate mode: show the photo's current stars
   showRating: boolean
+  // The slider that the arrow keys move (computer keyboard)
+  keySlider: KeySlider
 }>()
 
 const emit = defineEmits<{
@@ -37,7 +40,12 @@ function onGesture(gesture: Gesture) {
   else if (gesture.kind === 'tap') emit('tap')
 }
 
-const { dx, dy, axis, active, preview } = useRateGesture(cardRef, onGesture)
+const { dx, dy, axis, active, preview: dragPreview } = useRateGesture(cardRef, onGesture)
+
+// The scale shows while dragging sideways, or while the arrow keys have the slider open
+const dragging = computed(() => active.value && axis.value === 'x')
+const showScale = computed(() => dragging.value || props.keySlider.open)
+const preview = computed(() => (dragging.value ? dragPreview.value : props.keySlider.value))
 
 const cardStyle = computed(() => {
   if (!active.value || axis.value === null) {
@@ -121,7 +129,7 @@ function slotLabel(rating: Rating): string {
 
     <!-- Rating scale and live label while dragging sideways -->
     <div
-      v-if="active && axis === 'x'"
+      v-if="showScale"
       class="pointer-events-none absolute inset-x-3 top-3 flex justify-center gap-1.5"
       aria-hidden="true"
     >
@@ -137,7 +145,7 @@ function slotLabel(rating: Rating): string {
       </span>
     </div>
     <div
-      v-if="active && axis === 'x'"
+      v-if="showScale"
       class="pointer-events-none absolute inset-0 flex items-center justify-center"
       role="status"
       data-testid="drag-label"
@@ -149,8 +157,11 @@ function slotLabel(rating: Rating): string {
       >
         <StarRow v-if="preview !== -1" :value="preview" :max="5" class="text-2xl" />
         <span class="text-2xl font-black tracking-wide">{{ ratingLabel(preview) }}</span>
+        <span v-if="!dragging" class="text-sm font-medium opacity-90">Enter to save · Esc to cancel</span>
       </div>
-      <div v-else class="rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-white">Release to cancel</div>
+      <div v-else class="rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-white">
+        {{ dragging ? 'Release to cancel' : '← reject · stars →' }}
+      </div>
     </div>
 
     <!-- Skip label while dragging down -->

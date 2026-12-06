@@ -4,6 +4,8 @@ import { useRateQueue } from '@/composables/useRateQueue'
 import { useImmich } from '@/composables/useImmich'
 import { usePreferencesStore } from '@/stores/preferences'
 import type { Rating } from '@/lib/rating'
+import { CLOSED_SLIDER, keyAction } from '@/lib/keys'
+import type { KeySlider } from '@/lib/keys'
 import AppHeader from '@/components/AppHeader.vue'
 import RateCard from '@/components/RateCard.vue'
 import BurstSheet from '@/components/BurstSheet.vue'
@@ -17,14 +19,18 @@ const { getAssetThumbnailUrl, getAuthHeaders } = useImmich()
 
 const showQueuePicker = ref(false)
 const showBurst = ref(false)
+// The slider that the arrow keys move
+const keySlider = ref<KeySlider>(CLOSED_SLIDER)
 
 function rate(rating: Rating) {
   showBurst.value = false
+  keySlider.value = CLOSED_SLIDER
   queue.rate(rating)
 }
 
 function skip() {
   showBurst.value = false
+  keySlider.value = CLOSED_SLIDER
   queue.skip()
 }
 
@@ -42,33 +48,35 @@ function isTyping(): boolean {
   return active instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)
 }
 
-// Desktop keys: 1-5 stars, R or Backspace reject, ArrowDown skip, B burst, U or Ctrl+Z undo
+// Computer keys (src/lib/keys.ts): arrows move the slider and Enter or Space saves; 1-5 stars,
+// R or Backspace reject, ArrowDown skip, B burst, U or Ctrl+Z undo
 function handleKeydown(e: KeyboardEvent) {
   // Sheets (settings, queue, tutorial, burst) own the keyboard while open, not while closing
   if (document.querySelector('[role="dialog"]:not(.sheet-leave-active)') || isTyping()) return
-  const key = e.key.toLowerCase()
-
-  if (key === 'u' || ((e.ctrlKey || e.metaKey) && key === 'z')) {
+  const action = keyAction(e, keySlider.value)
+  if (action.kind === 'none') return
+  if (action.kind === 'undo') {
     e.preventDefault()
+    keySlider.value = CLOSED_SLIDER
     queue.undo()
     return
   }
-  if (!card.value || e.ctrlKey || e.metaKey || e.altKey) return
-
-  if (/^[1-5]$/.test(key)) {
-    e.preventDefault()
-    rate(Number(key) as Rating)
-  } else if (key === 'r' || key === 'backspace') {
-    e.preventDefault()
-    rate(-1)
-  } else if (key === 'arrowdown') {
-    e.preventDefault()
-    skip()
-  } else if (key === 'b') {
-    e.preventDefault()
-    openBurst()
-  }
+  if (!card.value) return
+  e.preventDefault()
+  if (action.kind === 'rate') rate(action.rating)
+  else if (action.kind === 'skip') skip()
+  else if (action.kind === 'burst') openBurst()
+  else if (action.kind === 'slide') keySlider.value = action.slider
+  else keySlider.value = CLOSED_SLIDER
 }
+
+// A new photo starts with the slider closed
+watch(
+  () => card.value?.assets[card.value.shown]?.id,
+  () => {
+    keySlider.value = CLOSED_SLIDER
+  }
+)
 
 // Fetch the next card's photo ahead of time; the browser cache serves it when it is shown
 watch(upcoming, (next) => {
@@ -134,6 +142,7 @@ onUnmounted(() => {
             v-if="card"
             :card="card"
             :show-rating="preferences.queue.rerate"
+            :key-slider="keySlider"
             @rate="rate"
             @skip="skip"
             @tap="openBurst"
@@ -158,7 +167,7 @@ onUnmounted(() => {
           <p class="min-w-0 flex-1 text-center text-xs leading-snug text-muted">
             <span class="text-delete">← reject</span> · <span class="text-favorite">stars →</span> · ↓ skip
             <span v-if="card && card.assets.length > 1"> · tap for burst</span>
-            <span class="hidden pointer-fine:inline"> · keys 1–5, R, ↓, U</span>
+            <span class="hidden pointer-fine:inline"> · keys ← → Enter, 1–5, R, ↓, U</span>
           </p>
           <button
             type="button"

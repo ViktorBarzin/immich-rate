@@ -33,8 +33,9 @@ A **burst** is a run of photos taken less than 5 seconds apart. It shows as one 
 badge. The photo you rate gets the value, and its unrated burst-mates get -1. Tap the card to see
 all photos of the burst and pick a different one to rate.
 
-On a computer, keys work too: `1`-`5` stars, `R` or `Backspace` reject, `↓` skip, `B` burst,
-`U` or `Ctrl+Z` undo.
+On a computer, keys work too. `←` and `→` move the same slider a drag moves, and `Enter` or
+`Space` saves its value (`Esc` cancels). `1`-`5` save stars at once, `R` or `Backspace` reject,
+`↓` skips, `B` opens the burst, `U` or `Ctrl+Z` undo.
 
 ## The queue
 
