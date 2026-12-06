@@ -28,7 +28,16 @@ function serve(assets: FakeAsset[]) {
 
 const searches = () =>
   fake.requests.filter((r) => r.path === '/search/metadata').map((r) => r.body as MetadataSearchRequest)
-const writes = () => fake.requests.filter((r) => r.method === 'PUT').map((r) => r.body)
+// Every change the app made: PUT /assets bodies, and photos it tagged or untagged as rejected
+const writes = () =>
+  fake.requests
+    .filter((r) => (r.method === 'PUT' || r.method === 'DELETE') && r.path !== '/tags')
+    .map((r) => {
+      if (r.path === '/assets') return r.body
+      const ids = (r.body as { ids: string[] }).ids
+      return r.method === 'PUT' ? { tag: ids } : { untag: ids }
+    })
+const REJECT = 'Immich Rate/Rejected'
 const shownIds = (queue: ReturnType<typeof useRateQueue>) => queue.card.value?.assets.map((asset) => asset.id)
 
 describe('useRateQueue', () => {
@@ -54,13 +63,19 @@ describe('useRateQueue', () => {
     await queue.start()
 
     expect(queue.shownAsset.value?.id).toBe('new')
+    expect(fake.requests[0]).toEqual({ method: 'PUT', path: '/tags', body: { tags: [REJECT] } })
     expect(searches()[0]).toEqual({
-      filter: { rating: { eq: null }, isFavorite: { eq: false }, type: { eq: 'IMAGE' } },
+      filter: {
+        rating: { eq: null },
+        isFavorite: { eq: false },
+        type: { eq: 'IMAGE' },
+        tagIds: { none: [fake.tagId(REJECT)] },
+      },
       orderBy: { field: 'fileCreatedAt', direction: 'desc' },
       size: 100,
       withExif: true,
     })
-    expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe('http://immich.example.com/api/search/metadata')
+    expect(String(vi.mocked(fetch).mock.calls[1][0])).toBe('http://immich.example.com/api/search/metadata')
   })
 
   it('rating writes the value and moves to the next photo', async () => {
@@ -76,7 +91,7 @@ describe('useRateQueue', () => {
     expect(queue.shownAsset.value?.id).toBe('b')
   })
 
-  it('5 stars also makes the photo a favourite; reject clears it', async () => {
+  it('5 stars also makes the photo a favourite; reject tags the photo', async () => {
     serve([{ id: 'a', takenAt: at(100) }, { id: 'b', takenAt: at(0) }])
     const queue = useRateQueue()
     await queue.start()
@@ -84,10 +99,28 @@ describe('useRateQueue', () => {
     await queue.rate(-1)
     await queue.flush()
 
-    expect(writes()).toEqual([
-      { ids: ['a'], rating: 5, isFavorite: true },
-      { ids: ['b'], rating: -1, isFavorite: false },
+    expect(writes()).toEqual([{ ids: ['a'], rating: 5, isFavorite: true }, { tag: ['b'] }])
+    expect(fake.tagsOf('b')).toEqual([REJECT])
+  })
+
+  it('a rejected photo never comes back, also after a reload', async () => {
+    serve([
+      { id: 'earlier', takenAt: at(200), tags: [REJECT] },
+      { id: 'a', takenAt: at(100) },
+      { id: 'b', takenAt: at(0) },
     ])
+    const queue = useRateQueue()
+    await queue.start()
+    expect(queue.shownAsset.value?.id).toBe('a')
+    await queue.rate(-1)
+    await queue.flush()
+    expect(fake.ratingOf('a')).toEqual({ rating: null, isFavorite: false })
+
+    setActivePinia(createPinia())
+    useAuthStore().setConfig('http://immich.example.com', 'api-key', 'Alice')
+    const reloaded = useRateQueue()
+    await reloaded.start()
+    expect(reloaded.shownAsset.value?.id).toBe('b')
   })
 
   it('shows a burst as one card and rejects the unrated burst-mates of the rated photo', async () => {
@@ -105,10 +138,7 @@ describe('useRateQueue', () => {
     await queue.rate(4)
     await queue.flush()
 
-    expect(writes()).toEqual([
-      { ids: ['b1'], rating: 4, isFavorite: false },
-      { ids: ['b2', 'b3'], rating: -1, isFavorite: false },
-    ])
+    expect(writes()).toEqual([{ ids: ['b1'], rating: 4, isFavorite: false }, { tag: ['b2', 'b3'] }])
     expect(queue.shownAsset.value?.id).toBe('next')
   })
 
@@ -122,10 +152,7 @@ describe('useRateQueue', () => {
     await queue.rate(5)
     await queue.flush()
 
-    expect(writes()).toEqual([
-      { ids: ['b3'], rating: 5, isFavorite: true },
-      { ids: ['b1', 'b2'], rating: -1, isFavorite: false },
-    ])
+    expect(writes()).toEqual([{ ids: ['b3'], rating: 5, isFavorite: true }, { tag: ['b1', 'b2'] }])
   })
 
   it('undo restores rating and favourite of every photo the action changed and shows the card again', async () => {
@@ -138,8 +165,9 @@ describe('useRateQueue', () => {
     await queue.undo()
     await queue.flush()
 
-    // Both photos were unrated before, so one write restores both
-    expect(writes().slice(2)).toEqual([{ ids: ['b1', 'b2'], rating: null, isFavorite: false }])
+    // b1 loses its stars, b2 loses the reject tag
+    expect(writes().slice(2)).toEqual([{ ids: ['b1'], rating: null, isFavorite: false }, { untag: ['b2'] }])
+    expect(fake.tagsOf('b2')).toEqual([])
     expect(fake.ratingOf('b1')).toEqual({ rating: null, isFavorite: false })
     expect(fake.ratingOf('b2')).toEqual({ rating: null, isFavorite: false })
     expect(shownIds(queue)).toEqual(['b1', 'b2'])
@@ -165,6 +193,46 @@ describe('useRateQueue', () => {
       { ids: ['fav'], rating: 3, isFavorite: false },
       { ids: ['fav'], rating: 5, isFavorite: true },
     ])
+  })
+
+  it('re-rate shows a rejected photo as rejected; rating it removes the tag and undo puts it back', async () => {
+    serve([
+      { id: 'gone', takenAt: at(101), tags: [REJECT] },
+      { id: 'two', takenAt: at(100), rating: 2 },
+    ])
+    usePreferencesStore().setQueue({ source: { type: 'library' }, oldestFirst: false, rerate: true })
+    const queue = useRateQueue()
+    await queue.start()
+
+    expect(queue.shownAsset.value?.id).toBe('gone')
+    await queue.rate(4)
+    await queue.flush()
+    expect(fake.tagsOf('gone')).toEqual([])
+    await queue.undo()
+    await queue.flush()
+
+    expect(writes()).toEqual([
+      { ids: ['gone'], rating: 4, isFavorite: false },
+      { untag: ['gone'] },
+      { ids: ['gone'], rating: null, isFavorite: false },
+      { tag: ['gone'] },
+    ])
+    expect(fake.tagsOf('gone')).toEqual([REJECT])
+  })
+
+  it('says which permissions are missing when the key cannot use tags', async () => {
+    serve([{ id: 'a', takenAt: at(100) }])
+    const handle = fake.handle
+    fake.handle = (method, url, body) =>
+      url.endsWith('/api/tags') ? { status: 403, contentType: 'application/json', body: '{"message":"Missing required permission: tag.create"}' } : handle(method, url, body)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const queue = useRateQueue()
+    await queue.start()
+
+    expect(queue.error.value).toContain('tag.read, tag.create and tag.asset')
+    expect(queue.card.value).toBeNull()
+    vi.restoreAllMocks()
   })
 
   it('skip leaves the photo unrated, remembers it, and shows it again only when the queue wraps', async () => {
@@ -269,7 +337,9 @@ describe('useRateQueue', () => {
     await queue.undo()
     await queue.undo()
     await queue.flush()
-    expect(fake.requests.filter((r) => r.method === 'DELETE' || r.path.includes('trash'))).toEqual([])
+    // The only DELETE takes the reject tag off a photo
+    const removals = fake.requests.filter((r) => r.method === 'DELETE' || r.path.includes('trash'))
+    expect(removals.map((r) => r.path)).toEqual([`/tags/${fake.tagId(REJECT)}/assets`])
   })
 
   it('uses the built-in proxy on the app origin when /config.js enables it', async () => {
@@ -280,7 +350,7 @@ describe('useRateQueue', () => {
       serve([{ id: 'a', takenAt: at(100) }])
       const queue = useRateQueue()
       await queue.start()
-      expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(`${window.location.origin}/api/search/metadata`)
+      expect(String(vi.mocked(fetch).mock.calls[1][0])).toBe(`${window.location.origin}/api/search/metadata`)
     } finally {
       delete window.__IMMICH_SWIPE__
     }

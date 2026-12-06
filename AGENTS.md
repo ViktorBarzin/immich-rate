@@ -2,7 +2,7 @@
 
 A fork of immich-swipe (MIT, https://github.com/dev-nick421/immich-swipe, forked at 6047079).
 Vue 3 + Pinia + Tailwind 4 + TypeScript on Vite, no backend. People rate Immich photos by
-dragging: right 1-5 stars, left reject (-1), down skip, tap opens a burst. The app must never
+dragging: right 1-5 stars, left reject (tag `Immich Rate/Rejected`), down skip, tap opens a burst. The app must never
 delete or trash an asset.
 
 ## Where things are
@@ -33,9 +33,14 @@ delete or trash an asset.
 
 - Test first for logic in `src/lib/` and the queue (`tests/`, Vitest + jsdom).
 - `npm test`, `npm run type-check` and `npm run build` must pass. No `any`, no suppressions.
-- Ratings: Immich stores 1-5, -1 (rejected) or null. Write with `PUT /assets`
+- Ratings: stars are Immich's 1-5 rating. Write with `PUT /assets`
   `{ ids, rating, isFavorite }`. Read the current value from `exifInfo.rating`
   (search with `withExif: true`).
+- Rejects are the tag `Immich Rate/Rejected` (`REJECT_TAG` in `src/lib/actions.ts`), not -1:
+  Immich 3.4 re-reads the sidecar after each write and drops -1 (README, "Why rejects are a
+  tag"). `PUT /tags` finds or creates it; `PUT`/`DELETE /tags/{id}/assets` adds and removes it.
+  Search results carry no tags, so the queue filters with `tagIds.none`, and re-rating asks for
+  the page's rejected photos with `tagIds.any`.
 - Preset users baked into the bundle (upstream's `VITE_USER_*`) were removed on purpose: the
   bundle is public. Each person signs in with their own API key.
 - Local storage keys keep upstream's `immich-swipe-` prefix.

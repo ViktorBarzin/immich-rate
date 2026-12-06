@@ -79,6 +79,7 @@ export interface SearchFilter {
   type?: { eq: 'IMAGE' }
   albumIds?: { any: string[] }
   personIds?: { any: string[] }
+  tagIds?: { any: string[] } | { none: string[] }
   takenAt?: DateFilter
 }
 
@@ -97,7 +98,15 @@ export interface MetadataSearchResponse {
   }
 }
 
-// PUT /assets (bulk update): rating 1-5, -1 rejected, null unrated
+// A tag; value is the full path, such as "Immich Rate/Rejected"
+export interface ImmichTag {
+  id: string
+  name: string
+  value: string
+  parentId?: string
+}
+
+// PUT /assets (bulk update): rating 1-5 or null for unrated. Rejects are a tag (lib/actions.ts).
 export interface RatingWrite {
   ids: string[]
   rating: number | null

@@ -74,9 +74,11 @@ function takenAtFilter(settings: QueueSettings, boundary?: PageBoundary): DateFi
   return Object.keys(range).length > 0 ? range : undefined
 }
 
-// POST /search/metadata body for one page of the queue
+// POST /search/metadata body for one page of the queue. `rejectTagId` is the reject tag
+// (lib/actions.ts), whose photos the queue leaves out unless re-rating.
 export function buildSearchRequest(
   settings: QueueSettings,
+  rejectTagId: string,
   boundary?: PageBoundary,
   size: number = PAGE_SIZE
 ): MetadataSearchRequest {
@@ -86,6 +88,7 @@ export function buildSearchRequest(
     filter.isFavorite = { eq: false }
   }
   filter.type = { eq: 'IMAGE' }
+  if (!settings.rerate) filter.tagIds = { none: [rejectTagId] }
 
   const { source } = settings
   if (source.type === 'album') filter.albumIds = { any: [source.albumId] }
@@ -99,6 +102,19 @@ export function buildSearchRequest(
     size,
     withExif: true,
   }
+}
+
+// The rejected photos of the same page. Search results do not list tags, so re-rating asks for
+// these separately. The rejected photos of a page come first in this answer and number at most
+// `size`, so it holds all of them.
+export function buildRejectedRequest(
+  settings: QueueSettings,
+  rejectTagId: string,
+  boundary: PageBoundary | undefined,
+  size: number
+): MetadataSearchRequest {
+  const request = buildSearchRequest(settings, rejectTagId, boundary, size)
+  return { ...request, filter: { ...request.filter, tagIds: { any: [rejectTagId] } } }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

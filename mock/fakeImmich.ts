@@ -2,7 +2,7 @@
 // by `npm run dev:fake` (vite.config.ts), so the app can be driven without a real server.
 // It records every request, so a test can check what the app sent.
 
-import type { ImmichAsset, MetadataSearchRequest, RatingWrite } from '../src/types/immich'
+import type { ImmichAsset, ImmichTag, MetadataSearchRequest, RatingWrite } from '../src/types/immich'
 
 export interface FakeAsset {
   id: string
@@ -12,6 +12,8 @@ export interface FakeAsset {
   isFavorite?: boolean
   albumIds?: string[]
   personIds?: string[]
+  // Tag values (full paths) the photo carries
+  tags?: string[]
   label?: string
 }
 
@@ -35,6 +37,7 @@ interface StoredAsset {
   isFavorite: boolean
   albumIds: string[]
   personIds: string[]
+  tagIds: string[]
   label: string
 }
 
@@ -97,9 +100,40 @@ export function createFakeImmich(seed: FakeAsset[], extras: {
     isFavorite: asset.isFavorite ?? false,
     albumIds: asset.albumIds ?? [],
     personIds: asset.personIds ?? [],
+    tagIds: [],
     label: asset.label ?? asset.id.slice(0, 8),
   }))
   const requests: FakeRequest[] = []
+  const tags: ImmichTag[] = []
+
+  // PUT /tags: finds or creates each tag, with its parents
+  function upsertTag(value: string): ImmichTag {
+    const existing = tags.find((tag) => tag.value === value)
+    if (existing) return existing
+    const slash = value.lastIndexOf('/')
+    const parent = slash > 0 ? upsertTag(value.slice(0, slash)) : undefined
+    const tag: ImmichTag = { id: `tag-${tags.length + 1}`, name: value.slice(slash + 1), value, parentId: parent?.id }
+    tags.push(tag)
+    return tag
+  }
+  for (const [index, asset] of assets.entries()) {
+    asset.tagIds = (seed[index].tags ?? []).map((value) => upsertTag(value).id)
+  }
+
+  function tagAssets(method: string, tagId: string, body: { ids: string[] }): FakeResponse {
+    if (!tags.some((tag) => tag.id === tagId)) return json({ message: 'Tag not found' }, 400)
+    return json(
+      body.ids.map((id) => {
+        const asset = assets.find((item) => item.id === id)
+        if (!asset) return { id, success: false, error: 'no_permission' }
+        const has = asset.tagIds.includes(tagId)
+        if (method === 'PUT' && has) return { id, success: false, error: 'duplicate' }
+        if (method === 'DELETE' && !has) return { id, success: false, error: 'not_found' }
+        asset.tagIds = method === 'PUT' ? [...asset.tagIds, tagId] : asset.tagIds.filter((item) => item !== tagId)
+        return { id, success: true }
+      })
+    )
+  }
 
   function search(body: MetadataSearchRequest): FakeResponse {
     const filter = body.filter ?? {}
@@ -110,6 +144,9 @@ export function createFakeImmich(seed: FakeAsset[], extras: {
       if (filter.type && asset.type !== filter.type.eq) return false
       if (filter.albumIds && !filter.albumIds.any.some((id) => asset.albumIds.includes(id))) return false
       if (filter.personIds && !filter.personIds.any.some((id) => asset.personIds.includes(id))) return false
+      const tagFilter = filter.tagIds
+      if (tagFilter && 'none' in tagFilter && tagFilter.none.some((id) => asset.tagIds.includes(id))) return false
+      if (tagFilter && 'any' in tagFilter && !tagFilter.any.some((id) => asset.tagIds.includes(id))) return false
       if (filter.takenAt && !inDateFilter(asset.takenAt, { ...filter.takenAt })) return false
       return true
     })
@@ -145,6 +182,9 @@ export function createFakeImmich(seed: FakeAsset[], extras: {
     if (method === 'GET' && path === '/users/me') return json({ id: 'owner-1', name: 'Fake User', email: 'fake@example.com' })
     if (method === 'POST' && path === '/search/metadata') return search(body as MetadataSearchRequest)
     if (method === 'PUT' && path === '/assets') return update(body as RatingWrite)
+    if (method === 'PUT' && path === '/tags') return json((body as { tags: string[] }).tags.map(upsertTag))
+    const tagged = /^\/tags\/([^/]+)\/assets$/.exec(path)
+    if ((method === 'PUT' || method === 'DELETE') && tagged) return tagAssets(method, tagged[1], body as { ids: string[] })
     if (method === 'GET' && path === '/albums') return json(extras.albums ?? [])
     if (method === 'GET' && path === '/people') {
       return json({ people: extras.people ?? [], total: extras.people?.length ?? 0, hasNextPage: false })
@@ -167,7 +207,16 @@ export function createFakeImmich(seed: FakeAsset[], extras: {
     return asset ? { rating: asset.rating, isFavorite: asset.isFavorite } : undefined
   }
 
-  return { handle, requests, ratingOf }
+  function tagId(value: string): string | undefined {
+    return tags.find((tag) => tag.value === value)?.id
+  }
+
+  function tagsOf(id: string): string[] {
+    const asset = assets.find((item) => item.id === id)
+    return (asset?.tagIds ?? []).map((tagId) => tags.find((tag) => tag.id === tagId)?.value ?? tagId)
+  }
+
+  return { handle, requests, ratingOf, tagId, tagsOf }
 }
 
 export type FakeImmich = ReturnType<typeof createFakeImmich>

@@ -1,8 +1,9 @@
 # Immich Rate
 
 Rate the photos in your [Immich](https://immich.app) library on a phone, one drag per photo.
-Drag right for 1 to 5 stars, drag left to reject. The rating is stored in Immich itself, so
-anything that reads Immich ratings can use it.
+Drag right for 1 to 5 stars, drag left to reject. Stars are stored as Immich's own rating, so
+anything that reads Immich ratings can use them. A reject is stored in Immich as the tag
+`Immich Rate/Rejected` (see "Why rejects are a tag").
 
 Immich Rate is a fork of [immich-swipe](https://github.com/dev-nick421/immich-swipe) by
 dev-nick421 and Hochgesand (MIT). It keeps immich-swipe's web app, sign-in, Docker image and
@@ -18,9 +19,9 @@ dev-nick421 and Hochgesand (MIT). It keeps immich-swipe's web app, sign-in, Dock
 
 ## How rating works
 
-| Gesture | Rating in Immich | Favourite |
+| Gesture | Stored in Immich | Favourite |
 |---|---|---|
-| Drag left of centre | -1 (rejected) | off |
+| Drag left of centre | tag `Immich Rate/Rejected`, no rating | off |
 | Drag right, 1st to 5th step | 1 to 5 stars | on only at 5 |
 | Flick down | none: skipped, comes back after the rest of the queue | unchanged |
 | Tap | opens the burst | unchanged |
@@ -30,8 +31,16 @@ nothing. The undo button puts back the old rating and favourite of every photo t
 changed.
 
 A **burst** is a run of photos taken less than 5 seconds apart. It shows as one card with a count
-badge. The photo you rate gets the value, and its unrated burst-mates get -1. Tap the card to see
-all photos of the burst and pick a different one to rate.
+badge. The photo you rate gets the value, and its unrated burst-mates are rejected. Tap the card
+to see all photos of the burst and pick a different one to rate.
+
+### Why rejects are a tag
+
+Immich's API takes -1 as "rejected", but Immich 3.4 cannot keep it. After each rating write it
+writes the photo's sidecar file, then reads that file back, and the reader accepts only 1 to 5.
+So a -1 turns back into "unrated" within a second, and the photo comes back to the queue. A tag
+survives that read. The queue leaves out photos with the tag, and re-rating shows them as
+rejected. Immich hides tags until a person turns on Tags in Account Settings.
 
 On a computer, keys work too. `←` rejects at once. `→` moves the same slider a drag moves, one
 star per press, and `←` takes a star back; the stars save 0.8 s after the last arrow, like
@@ -72,7 +81,7 @@ Immich v3.2 or newer is required for the `filter` search.
 
 Each person signs in with their own Immich API key. It stays in the browser's local storage.
 The key needs these permissions: `user.read`, `asset.read`, `asset.view`, `asset.update`,
-`album.read`, `person.read`.
+`album.read`, `person.read`, `tag.read`, `tag.create`, `tag.asset`.
 
 ## Running it
 

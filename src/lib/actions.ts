@@ -13,7 +13,15 @@ export interface AssetChange {
   after: RatingState
 }
 
-export function ratingStateOf(asset: ImmichAsset): RatingState {
+// Immich 3.4 cannot keep a -1 rating: after every write it re-reads the photo's sidecar file
+// and accepts only 1-5 there, so -1 turns back into unrated within a second. A reject is
+// therefore this tag on the photo, with no rating. Tags survive that re-read, and Immich hides
+// them until a person turns Tags on in Account Settings.
+export const REJECT_TAG = 'Immich Rate/Rejected'
+
+// `rejected`: the photo carries the reject tag
+export function ratingStateOf(asset: ImmichAsset, rejected: boolean): RatingState {
+  if (rejected) return { rating: -1, isFavorite: false }
   const rating = asset.exifInfo?.rating
   return {
     rating: typeof rating === 'number' && rating !== 0 ? rating : null,
@@ -43,23 +51,41 @@ export function planRating(target: RatedAsset, mates: RatedAsset[], rating: Rati
   return changes.filter((change) => !sameState(change.before, change.after))
 }
 
-function batch(changes: AssetChange[], side: 'before' | 'after'): RatingWrite[] {
-  const writes: RatingWrite[] = []
+// What one action writes to Immich: PUT /assets bodies, then the photos that get or lose the
+// reject tag
+export interface AssetWrites {
+  ratings: RatingWrite[]
+  reject: string[]
+  unreject: string[]
+}
+
+// What PUT /assets stores for a state: a reject is no rating
+function stored(state: RatingState): RatingState {
+  return { rating: state.rating === -1 ? null : state.rating, isFavorite: state.isFavorite }
+}
+
+function plan(changes: AssetChange[], from: 'before' | 'after', to: 'before' | 'after'): AssetWrites {
+  const writes: AssetWrites = { ratings: [], reject: [], unreject: [] }
   for (const change of changes) {
-    const state = change[side]
-    const write = writes.find((item) => item.rating === state.rating && item.isFavorite === state.isFavorite)
-    if (write) write.ids.push(change.id)
-    else writes.push({ ids: [change.id], rating: state.rating, isFavorite: state.isFavorite })
+    const [old, next] = [change[from], change[to]]
+    if (!sameState(stored(old), stored(next))) {
+      const state = stored(next)
+      const write = writes.ratings.find((item) => item.rating === state.rating && item.isFavorite === state.isFavorite)
+      if (write) write.ids.push(change.id)
+      else writes.ratings.push({ ids: [change.id], rating: state.rating, isFavorite: state.isFavorite })
+    }
+    if (next.rating === -1 && old.rating !== -1) writes.reject.push(change.id)
+    if (old.rating === -1 && next.rating !== -1) writes.unreject.push(change.id)
   }
   return writes
 }
 
-// PUT /assets bodies that apply an action
-export function writesFor(changes: AssetChange[]): RatingWrite[] {
-  return batch(changes, 'after')
+// The writes that apply an action
+export function writesFor(changes: AssetChange[]): AssetWrites {
+  return plan(changes, 'before', 'after')
 }
 
-// PUT /assets bodies that restore every photo the action changed
-export function undoWrites(changes: AssetChange[]): RatingWrite[] {
-  return batch(changes, 'before')
+// The writes that restore every photo the action changed
+export function undoWrites(changes: AssetChange[]): AssetWrites {
+  return plan(changes, 'after', 'before')
 }

@@ -36,7 +36,7 @@ const cardRef = ref<HTMLElement | null>(null)
 
 const asset = computed(() => props.card.assets[props.card.shown])
 const burstSize = computed(() => props.card.assets.length)
-const currentRating = computed(() => ratingStateOf(asset.value))
+const currentRating = computed(() => ratingStateOf(asset.value, props.card.rejected.includes(asset.value.id)))
 
 function onGesture(gesture: Gesture) {
   if (gesture.kind === 'rate') emit('rate', gesture.rating)

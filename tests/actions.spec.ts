@@ -43,39 +43,73 @@ describe('planRating', () => {
 })
 
 describe('writesFor', () => {
-  it('batches the changes into one PUT /assets body per value', () => {
+  it('batches ratings into one PUT /assets body per value, and rejects become the reject tag', () => {
     const changes = planRating(unrated('b'), [unrated('a'), unrated('c')], 4)
-    expect(writesFor(changes)).toEqual([
-      { ids: ['b'], rating: 4, isFavorite: false },
-      { ids: ['a', 'c'], rating: -1, isFavorite: false },
-    ])
+    expect(writesFor(changes)).toEqual({
+      ratings: [{ ids: ['b'], rating: 4, isFavorite: false }],
+      reject: ['a', 'c'],
+      unreject: [],
+    })
   })
 
-  it('undo restores the previous rating and favourite of every changed photo', () => {
+  it('a reject of a rated photo clears its rating and favourite and adds the tag', () => {
+    const changes = planRating({ id: 'a', state: { rating: 5, isFavorite: true } }, [], -1)
+    expect(writesFor(changes)).toEqual({
+      ratings: [{ ids: ['a'], rating: null, isFavorite: false }],
+      reject: ['a'],
+      unreject: [],
+    })
+  })
+
+  it('rating a rejected photo removes the tag', () => {
+    const changes = planRating({ id: 'a', state: { rating: -1, isFavorite: false } }, [], 2)
+    expect(writesFor(changes)).toEqual({
+      ratings: [{ ids: ['a'], rating: 2, isFavorite: false }],
+      reject: [],
+      unreject: ['a'],
+    })
+  })
+
+  it('undo restores the previous rating and favourite of every changed photo and removes the tag', () => {
     const changes = planRating({ id: 'b', state: { rating: 5, isFavorite: true } }, [unrated('a'), unrated('c')], 2)
-    expect(undoWrites(changes)).toEqual([
-      { ids: ['b'], rating: 5, isFavorite: true },
-      { ids: ['a', 'c'], rating: null, isFavorite: false },
-    ])
+    expect(undoWrites(changes)).toEqual({
+      ratings: [{ ids: ['b'], rating: 5, isFavorite: true }],
+      reject: [],
+      unreject: ['a', 'c'],
+    })
+  })
+
+  it('undo of a reject puts the tag back', () => {
+    const changes = planRating({ id: 'a', state: { rating: -1, isFavorite: false } }, [], 3)
+    expect(undoWrites(changes)).toEqual({
+      ratings: [{ ids: ['a'], rating: null, isFavorite: false }],
+      reject: ['a'],
+      unreject: [],
+    })
   })
 
   it('returns no writes for no changes', () => {
-    expect(writesFor([])).toEqual([])
-    expect(undoWrites([])).toEqual([])
+    const none = { ratings: [], reject: [], unreject: [] }
+    expect(writesFor([])).toEqual(none)
+    expect(undoWrites([])).toEqual(none)
   })
 })
 
 describe('ratingStateOf', () => {
   it('reads the rating from EXIF, treating a missing or zero rating as unrated', () => {
-    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: { rating: 4 }, isFavorite: false }))).toEqual({
+    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: { rating: 4 }, isFavorite: false }), false)).toEqual({
       rating: 4,
       isFavorite: false,
     })
-    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: { rating: -1 } })).rating).toBe(-1)
-    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: { rating: 0 } })).rating).toBeNull()
-    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: undefined, isFavorite: true }))).toEqual({
+    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: { rating: -1 } }), false).rating).toBe(-1)
+    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: { rating: 0 } }), false).rating).toBeNull()
+    expect(ratingStateOf(makeAsset('a', undefined, { exifInfo: undefined, isFavorite: true }), false)).toEqual({
       rating: null,
       isFavorite: true,
     })
+  })
+
+  it('a photo with the reject tag is rejected', () => {
+    expect(ratingStateOf(makeAsset('a'), true)).toEqual({ rating: -1, isFavorite: false })
   })
 })
