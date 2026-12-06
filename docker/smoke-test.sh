@@ -4,7 +4,7 @@
 set -eu
 
 IMAGE=${1:?usage: $0 <image>}
-NAME=immich-swipe-smoke-$$
+NAME=immich-rate-smoke-$$
 STUB_DIR=$(mktemp -d)
 CONTAINERS="immich"
 
@@ -79,40 +79,29 @@ docker network create "$NAME" >/dev/null
 docker run -d --name "$NAME-immich" --network "$NAME" --network-alias immich-server \
   -v "$STUB_DIR/default.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine >/dev/null
 
-# VITE_SERVER_URL is set explicitly everywhere, so a value baked in at build time doesn't interfere
-start from-immich-url -e VITE_SERVER_URL= -e IMMICH_URL=http://immich-server:2283/
-start from-server-url -e VITE_SERVER_URL=http://immich-server:2283
-start override -e VITE_SERVER_URL=http://does-not-exist.invalid:9 -e IMMICH_URL=http://immich-server:2283
-start direct -e VITE_SERVER_URL=
-start legacy-path -e VITE_SERVER_URL=http://localhost:2293/immich-api
-start localhost -e VITE_SERVER_URL=http://localhost:2283
-for c in from-immich-url from-server-url override direct legacy-path localhost; do
+start proxied -e IMMICH_URL=http://immich-server:2283/
+start public -e IMMICH_URL=http://immich-server:2283 -e IMMICH_PUBLIC_URL=https://photos.example.com/
+start direct
+for c in proxied public direct; do
   wait_ready "$c"
 done
 
 echo "== proxy target from IMMICH_URL"
-expect_proxied from-immich-url
-get from-immich-url /select-user | grep -q '<div id="app">' || fail "SPA fallback broken"
+expect_proxied proxied
+get proxied /config.js | grep -q 'serverUrl: ""' || fail "config.js should announce no Immich URL"
+get proxied /some/deep/link | grep -q '<div id="app">' || fail "SPA fallback broken"
 echo "ok"
 
-echo "== proxy target from VITE_SERVER_URL (no IMMICH_URL needed)"
-expect_proxied from-server-url
+echo "== IMMICH_PUBLIC_URL is announced in config.js"
+expect_proxied public
+get public /config.js | grep -q 'serverUrl: "https://photos.example.com"' || fail "config.js misses IMMICH_PUBLIC_URL: $(get public /config.js)"
 echo "ok"
 
-echo "== IMMICH_URL overrides VITE_SERVER_URL"
-expect_proxied override
-echo "ok"
-
-echo "== neither set: direct mode"
+echo "== no IMMICH_URL: direct mode"
 expect_direct direct
 get direct / | grep -q 'config.js' || fail "index.html does not load config.js"
 docker exec "$NAME-direct" wget -qS -O /dev/null http://127.0.0.1/manifest.webmanifest 2>&1 \
   | grep -qi 'content-type: application/manifest+json' || fail "manifest served with the wrong content type"
-echo "ok"
-
-echo "== unusable VITE_SERVER_URL (path / localhost): container runs, proxy off"
-expect_direct legacy-path
-expect_direct localhost
 echo "ok"
 
 echo "== invalid IMMICH_URL stops the container"
@@ -120,6 +109,13 @@ if output=$(docker run --rm -e IMMICH_URL=immich-server:2283 "$IMAGE" 2>&1); the
   fail "container started with an invalid IMMICH_URL"
 fi
 echo "$output" | grep -q 'error: IMMICH_URL' || fail "missing error message: $output"
+echo "ok"
+
+echo "== invalid IMMICH_PUBLIC_URL stops the container"
+if output=$(docker run --rm -e IMMICH_URL=http://immich-server:2283 -e 'IMMICH_PUBLIC_URL=https://x.example.com/"};alert(1)//' "$IMAGE" 2>&1); then
+  fail "container started with an invalid IMMICH_PUBLIC_URL"
+fi
+echo "$output" | grep -q 'error: IMMICH_PUBLIC_URL' || fail "missing error message: $output"
 echo "ok"
 
 echo "Smoke test passed"

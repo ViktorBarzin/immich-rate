@@ -11,22 +11,12 @@ const authStore = useAuthStore()
 const uiStore = useUiStore()
 const { testConnection, error: connectionError } = useImmich()
 
-const serverUrl = ref(authStore.serverUrl || '')
+// The Docker image can announce the Immich URL; then only the API key is needed
+const fixedServerUrl = authStore.configuredServerUrl
+const serverUrl = ref(fixedServerUrl || authStore.serverUrl || '')
 const apiKey = ref(authStore.apiKey || '')
 const error = ref('')
 const isSubmitting = ref(false)
-const showEnvHint = ref(false)
-
-const envExample = `# .env file in project root
-VITE_SERVER_URL=<your-server-proxy e.g. http://immich.local>
-
-# User 1
-VITE_USER_1_NAME=<your-user1>
-VITE_USER_1_API_KEY=<your-api-key-here>
-
-# User 2 (optional)
-VITE_USER_2_NAME=<another-user2>
-VITE_USER_2_API_KEY=<another-api-key-here>`
 
 async function handleSubmit() {
   error.value = ''
@@ -34,22 +24,17 @@ async function handleSubmit() {
     error.value = 'Please enter your Immich server URL'
     return
   }
-
   if (!apiKey.value.trim()) {
     error.value = 'Please enter your API key'
     return
   }
 
   isSubmitting.value = true
-
-  // Save config temporarily for test
   authStore.setConfig(serverUrl.value.trim(), apiKey.value.trim())
-
-  // Test connection
   const success = await testConnection()
 
   if (success) {
-    uiStore.toast('Connected successfully!', 'success')
+    uiStore.toast('Connected', 'success')
     router.push('/')
   } else {
     error.value = connectionError.value
@@ -57,32 +42,14 @@ async function handleSubmit() {
       : 'Failed to connect. Please check your URL and API key.'
     authStore.clearConfig()
   }
-
   isSubmitting.value = false
-}
-
-function insertStoredConfig() {
-  const stored = authStore.getStoredConfig()
-  if (!stored) {
-    uiStore.toast('No saved config found', 'error', 2000)
-    return
-  }
-
-  error.value = ''
-  serverUrl.value = stored.serverUrl || ''
-  apiKey.value = stored.apiKey || ''
-}
-
-function copyEnvExample() {
-  navigator.clipboard.writeText(envExample)
-  uiStore.toast('Copied to clipboard!', 'success', 1500)
 }
 </script>
 
 <template>
-  <AuthLayout subtitle="Quickly review your photo library">
+  <AuthLayout subtitle="Rate your photos with one drag">
     <form class="space-y-5" @submit.prevent="handleSubmit">
-      <div>
+      <div v-if="!fixedServerUrl">
         <label for="serverUrl" class="mb-1.5 block text-sm font-medium">Immich Server URL</label>
         <input
           id="serverUrl"
@@ -95,6 +62,7 @@ function copyEnvExample() {
           class="h-12 w-full rounded-xl border border-transparent bg-field px-4 text-fg transition placeholder:text-muted focus:border-fg/20 focus:outline-none focus:ring-4 focus:ring-fg/10"
         />
       </div>
+      <p v-else class="text-center text-sm text-muted">Immich at {{ fixedServerUrl }}</p>
 
       <div>
         <label for="apiKey" class="mb-1.5 block text-sm font-medium">API Key</label>
@@ -106,7 +74,10 @@ function copyEnvExample() {
           placeholder="Your Immich API key"
           class="h-12 w-full rounded-xl border border-transparent bg-field px-4 text-fg transition placeholder:text-muted focus:border-fg/20 focus:outline-none focus:ring-4 focus:ring-fg/10"
         />
-        <p class="mt-2 text-xs text-muted">Find your API key in Immich: Account Settings → API Keys</p>
+        <p class="mt-2 text-xs text-muted">
+          Create one in Immich: Account Settings → API Keys, with the permissions user.read, asset.read, asset.view,
+          asset.update, album.read and person.read.
+        </p>
       </div>
 
       <div v-if="error" role="alert" class="rounded-xl bg-delete/10 px-4 py-3 text-sm text-delete">
@@ -124,54 +95,6 @@ function copyEnvExample() {
         </svg>
         {{ isSubmitting ? 'Connecting…' : 'Connect' }}
       </button>
-
-      <!-- Insert from localStorage -->
-      <button
-        v-if="authStore.hasStoredConfig"
-        type="button"
-        class="h-12 w-full rounded-xl bg-field font-medium transition hover:bg-field-strong"
-        @click="insertStoredConfig"
-      >
-        Use saved Immich settings
-      </button>
     </form>
-
-    <!-- Env hint -->
-    <div class="mt-8">
-      <button
-        type="button"
-        class="flex w-full items-center justify-center gap-1.5 text-sm text-muted transition-colors hover:text-fg"
-        :aria-expanded="showEnvHint"
-        @click="showEnvHint = !showEnvHint"
-      >
-        Skip this step by using a .env file
-        <svg class="size-4 transition-transform" :class="{ 'rotate-180': showEnvHint }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-        </svg>
-      </button>
-
-      <div v-show="showEnvHint" class="mt-3 rounded-2xl bg-field p-4 text-sm">
-        <p class="mb-3 text-muted">
-          Create a <code class="rounded bg-field-strong px-1.5 py-0.5 text-fg">.env</code> file in your project root to auto-login or show a user selection screen:
-        </p>
-        <div class="relative">
-          <pre class="overflow-x-auto rounded-xl bg-app p-3 pr-10 text-xs text-fg"><code>{{ envExample }}</code></pre>
-          <button
-            type="button"
-            class="absolute right-2 top-2 rounded-lg p-1.5 text-muted transition-colors hover:bg-field hover:text-fg"
-            title="Copy to clipboard"
-            aria-label="Copy to clipboard"
-            @click="copyEnvExample"
-          >
-            <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-            </svg>
-          </button>
-        </div>
-        <p class="mt-3 text-xs text-muted">
-          A single user logs in automatically · multiple users get a user selection
-        </p>
-      </div>
-    </div>
   </AuthLayout>
 </template>

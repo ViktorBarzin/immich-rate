@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#09090b"/>
-  <!-- card behind: the photo you already swiped -->
+  <!-- card behind: the photo you already rated -->
   <rect x="146" y="118" width="220" height="276" rx="36" fill="#3f3f46" transform="rotate(-12 256 256)"/>
   <!-- current photo card -->
   <g transform="rotate(8 256 256)">

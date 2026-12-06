@@ -2,14 +2,13 @@
 # Runs before nginx starts (official nginx image, /docker-entrypoint.d/) and writes the runtime
 # part of the nginx config, included by default.conf.
 #
-# Built-in Immich proxy: /api/ on this container is forwarded to Immich, so browser and API share
-# one origin and Immich needs no CORS headers. Its target is
-#   1. IMMICH_URL (runtime env), if set. Only needed when this container must reach Immich under
-#      another address than the browser (e.g. http://immich-server:2283 on Immich's Docker
-#      network), or with the prebuilt image, which is built without VITE_SERVER_URL;
-#   2. otherwise VITE_SERVER_URL from the build, i.e. the same Immich URL the app uses.
-# Without either, the proxy is off and the browser calls Immich directly (Immich, or the reverse
-# proxy in front of it, must then send CORS headers).
+# Built-in Immich proxy: /api/ on this container is forwarded to IMMICH_URL (e.g.
+# http://immich-server:2283), so browser and API share one origin and Immich needs no CORS
+# headers. Without IMMICH_URL the proxy is off and the browser calls Immich directly (Immich, or
+# the reverse proxy in front of it, must then send CORS headers).
+#
+# IMMICH_PUBLIC_URL (optional): the Immich URL as people open it in the browser. /config.js
+# announces it, so the sign-in form only asks for an API key and "Open in Immich" links to it.
 set -eu
 
 ME=$(basename "$0")
@@ -24,7 +23,7 @@ disable_proxy() {
   cat > "$OUT_FILE" <<'EOF'
 location ^~ /api/ {
     default_type application/json;
-    return 404 '{"message":"The built-in Immich proxy of immich-swipe is disabled. Build with VITE_SERVER_URL or set IMMICH_URL on the container, or use the URL of your Immich server as server URL."}';
+    return 404 '{"message":"The built-in Immich proxy of Immich Rate is disabled. Set IMMICH_URL on the container, or use the URL of your Immich server as server URL."}';
 }
 EOF
   log "built-in Immich proxy disabled: $*"
@@ -44,32 +43,28 @@ if ! mkdir -p "$OUT_DIR" 2>/dev/null || [ ! -w "$OUT_DIR" ]; then
   exit 0
 fi
 
-if [ -n "$(normalize "${IMMICH_URL:-}")" ]; then
-  source=IMMICH_URL
-  raw=$IMMICH_URL
-else
-  source=VITE_SERVER_URL
-  raw=${VITE_SERVER_URL:-}
+URL_PATTERN='^https?://([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$'
+
+# Public Immich URL for /config.js. Checked against the same pattern, so it is safe to put into
+# the JavaScript string nginx returns.
+public_url=$(normalize "${IMMICH_PUBLIC_URL:-}")
+if [ -n "$public_url" ] && ! printf '%s' "$public_url" | grep -Eq "$URL_PATTERN"; then
+  log "error: IMMICH_PUBLIC_URL must be scheme, host and optional port, e.g. https://immich.example.com (got '$IMMICH_PUBLIC_URL')"
+  exit 1
 fi
+printf 'set $immich_public_url "%s";\n' "$public_url" > "$OUT_DIR/public-url.conf"
+[ -n "$public_url" ] && log "Immich link: $public_url (from IMMICH_PUBLIC_URL)"
+
+raw=${IMMICH_URL:-}
 url=$(normalize "$raw")
 
 if [ -z "$url" ]; then
-  disable_proxy "neither IMMICH_URL nor VITE_SERVER_URL is set, the browser connects to Immich directly (requires CORS headers on Immich)"
+  disable_proxy "IMMICH_URL is not set, the browser connects to Immich directly (requires CORS headers on Immich)"
 fi
 
-if ! printf '%s' "$url" | grep -Eq '^https?://([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$'; then
-  if [ "$source" = IMMICH_URL ]; then
-    log "error: IMMICH_URL must be scheme, host and optional port, e.g. http://immich-server:2283 (got '$raw')"
-    exit 1
-  fi
-  # e.g. an older workaround that pointed VITE_SERVER_URL at a path of this app
-  disable_proxy "VITE_SERVER_URL '$raw' is not a plain Immich URL (scheme, host, optional port); set IMMICH_URL to use the proxy"
-fi
-
-# localhost in VITE_SERVER_URL means the browser's machine; inside this container it is the
-# container itself. An explicit IMMICH_URL may still use it (e.g. with network_mode: host).
-if [ "$source" = VITE_SERVER_URL ] && printf '%s' "$url" | grep -Eq '^https?://(localhost|127\.[0-9.]+|\[::1\])(:[0-9]+)?$'; then
-  disable_proxy "VITE_SERVER_URL '$raw' points to localhost, which this container cannot reach; set IMMICH_URL to use the proxy"
+if ! printf '%s' "$url" | grep -Eq "$URL_PATTERN"; then
+  log "error: IMMICH_URL must be scheme, host and optional port, e.g. http://immich-server:2283 (got '$raw')"
+  exit 1
 fi
 
 # Resolve the Immich host per request instead of once at startup, so nginx starts even if
@@ -98,4 +93,4 @@ location ^~ /api/ {
     client_max_body_size 0;
 }
 EOF
-log "built-in Immich proxy enabled: /api/ -> $url/api/ (from $source, resolver: $resolvers)"
+log "built-in Immich proxy enabled: /api/ -> $url/api/ (resolver: $resolvers)"

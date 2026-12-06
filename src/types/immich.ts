@@ -8,6 +8,7 @@ export interface ImmichAsset {
   originalFileName: string
   originalMimeType?: string
   thumbhash?: string
+  // Capture time (UTC) once Immich has read the metadata; the queue sorts and groups by it
   fileCreatedAt: string
   fileModifiedAt: string
   localDateTime: string
@@ -18,15 +19,18 @@ export interface ImmichAsset {
   isOffline: boolean
   hasMetadata: boolean
   duration?: string | number | null
+  // Only in search results with withExif: true
   exifInfo?: {
-    city?: string
-    country?: string
-    dateTimeOriginal?: string
-    description?: string
-    exifImageHeight?: number
-    exifImageWidth?: number
-    make?: string
-    model?: string
+    city?: string | null
+    country?: string | null
+    dateTimeOriginal?: string | null
+    description?: string | null
+    exifImageHeight?: number | null
+    exifImageWidth?: number | null
+    make?: string | null
+    model?: string | null
+    // 1-5 stars, -1 rejected, null unrated
+    rating?: number | null
   }
 }
 
@@ -34,27 +38,6 @@ export interface ImmichConfig {
   serverUrl: string
   apiKey: string
   userName?: string
-  // 'env' = logged in via a VITE_USER_* entry, 'manual' = login form
-  source?: 'env' | 'manual'
-}
-
-export interface DeleteAssetsRequest {
-  ids: string[]
-  force?: boolean
-}
-
-export interface DeleteAssetsResponse {
-  count: number
-}
-
-export interface EnvUser {
-  name: string
-  apiKey: string
-}
-
-export interface EnvConfig {
-  serverUrl: string
-  users: EnvUser[]
 }
 
 export interface ImmichAlbum {
@@ -66,36 +49,57 @@ export interface ImmichAlbum {
   albumThumbnailAssetId?: string
 }
 
-export interface AddAssetsToAlbumRequest {
-  ids: string[]
+export interface ImmichPerson {
+  id: string
+  name: string
+  isHidden?: boolean
+  isFavorite?: boolean
+}
+
+// GET /people
+export interface PeopleResponse {
+  people?: ImmichPerson[]
+  hasNextPage?: boolean
+  total?: number
 }
 
 export type AssetVisibility = 'archive' | 'timeline' | 'hidden' | 'locked'
 
-// POST /search/random (replaces GET /assets/random, which Immich v3 removed)
-export interface RandomSearchRequest {
-  size?: number
-  type?: 'IMAGE' | 'VIDEO'
-  visibility?: AssetVisibility
-  isNotInAlbum?: boolean
-  albumIds?: string[]
+// SearchFilter of POST /search/metadata (Immich v3.2+), only the fields this app uses
+export interface DateFilter {
+  gt?: string
+  gte?: string
+  lt?: string
+  lte?: string
 }
 
-// POST /search/metadata (only the fields this app uses)
+export interface SearchFilter {
+  rating?: { eq: number | null }
+  isFavorite?: { eq: boolean }
+  type?: { eq: 'IMAGE' }
+  albumIds?: { any: string[] }
+  personIds?: { any: string[] }
+  takenAt?: DateFilter
+}
+
 export interface MetadataSearchRequest {
-  page?: number
+  filter?: SearchFilter
+  orderBy?: { field: 'fileCreatedAt'; direction: 'asc' | 'desc' }
   size?: number
-  order?: 'asc' | 'desc'
-  visibility?: AssetVisibility
-  isNotInAlbum?: boolean
-  albumIds?: string[]
+  withExif?: boolean
 }
 
 export interface MetadataSearchResponse {
   assets?: {
-    total?: number
     count?: number
     items?: ImmichAsset[]
-    nextPage?: string | null
+    nextCursor?: string | null
   }
+}
+
+// PUT /assets (bulk update): rating 1-5, -1 rejected, null unrated
+export interface RatingWrite {
+  ids: string[]
+  rating: number | null
+  isFavorite: boolean
 }

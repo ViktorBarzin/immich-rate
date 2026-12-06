@@ -1,10 +1,11 @@
 {
-  "name": "immich-swipe",
+  "name": "immich-rate",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:fake": "FAKE_IMMICH=1 vite",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "type-check": "vue-tsc --noEmit",
@@ -28,8 +29,13 @@
     "vitest": "^2.1.4",
     "vue-tsc": "^3.1.5"
   },
-  "description": "Swipe right to keep photos, swipe left to delete them -> just like a dating app, but for immich! Powered by Vue 3 + TypeScript & Tailwind",
-  "keywords": ["immich", "photo", "swipe", "vue"],
+  "description": "Rate your Immich photos on a phone with one drag: right for 1-5 stars, left to reject. A fork of immich-swipe. Vue 3 + TypeScript + Tailwind.",
+  "keywords": [
+    "immich",
+    "photo",
+    "rating",
+    "vue"
+  ],
   "author": "",
   "license": "MIT"
 }

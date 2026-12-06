@@ -13,7 +13,7 @@ defineProps<{
     <div class="flex w-full max-w-sm flex-1 flex-col justify-center py-10">
       <header class="mb-8 text-center">
         <AppLogo class="mx-auto mb-4 size-16 rounded-2xl shadow-lg shadow-black/10" />
-        <h1 class="text-2xl font-semibold tracking-tight">Immich Swipe</h1>
+        <h1 class="text-2xl font-semibold tracking-tight">Immich Rate</h1>
         <p class="mt-1 text-muted">{{ subtitle }}</p>
       </header>
       <slot />

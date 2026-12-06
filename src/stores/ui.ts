@@ -6,7 +6,6 @@ export const useUiStore = defineStore('ui', () => {
   const authStore = useAuthStore()
   // Dark mode state - persisted to localStorage
   const isDarkMode = ref<boolean>(true)
-  const skipVideos = ref<boolean>(false)
 
   // Initialize from localStorage
   const storedTheme = localStorage.getItem('immich-swipe-theme')
@@ -15,11 +14,6 @@ export const useUiStore = defineStore('ui', () => {
   } else {
     // Default to system preference
     isDarkMode.value = window.matchMedia('(prefers-color-scheme: dark)').matches
-  }
-
-  const storedSkipVideos = localStorage.getItem('immich-swipe-skip-videos')
-  if (storedSkipVideos !== null) {
-    skipVideos.value = storedSkipVideos === 'true'
   }
 
   // Theme lives on <html> so Tailwind's dark: variant and the color tokens follow the app toggle
@@ -36,16 +30,8 @@ export const useUiStore = defineStore('ui', () => {
     applyTheme(newValue)
   })
 
-  watch(skipVideos, (newValue) => {
-    localStorage.setItem('immich-swipe-skip-videos', newValue ? 'true' : 'false')
-  })
-
   function toggleDarkMode() {
     isDarkMode.value = !isDarkMode.value
-  }
-
-  function toggleSkipVideos() {
-    skipVideos.value = !skipVideos.value
   }
 
   // One-time "How it works" tutorial (#19), can be reopened from the settings
@@ -75,19 +61,23 @@ export const useUiStore = defineStore('ui', () => {
   const toastType = ref<'success' | 'error' | 'info'>('info')
   const showToast = ref<boolean>(false)
 
+  let toastTimer: ReturnType<typeof setTimeout> | undefined
+
+  // A new toast replaces the one on screen and gets its full duration
   function toast(message: string, type: 'success' | 'error' | 'info' = 'info', duration: number = 3000) {
     toastMessage.value = message
     toastType.value = type
     showToast.value = true
 
-    setTimeout(() => {
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
       showToast.value = false
     }, duration)
   }
 
-  // Stats (persisted per user/server)
-  const keptCount = ref<number>(0)
-  const deletedCount = ref<number>(0)
+  // Counters of this device (persisted per user/server): photos given stars, photos rejected
+  const ratedCount = ref<number>(0)
+  const rejectedCount = ref<number>(0)
   const statsInitialized = ref(false)
   const statsStorageKey = computed(() => {
     const server = authStore.serverUrl || 'unknown-server'
@@ -99,23 +89,21 @@ export const useUiStore = defineStore('ui', () => {
     statsInitialized.value = false
     const raw = localStorage.getItem(statsStorageKey.value)
     if (!raw) {
-      keptCount.value = 0
-      deletedCount.value = 0
+      ratedCount.value = 0
+      rejectedCount.value = 0
       statsInitialized.value = true
       return
     }
 
     try {
-      const parsed = JSON.parse(raw) as { keptCount?: number; deletedCount?: number }
-      const kept = typeof parsed.keptCount === 'number' && Number.isFinite(parsed.keptCount) ? parsed.keptCount : 0
-      const deleted =
-        typeof parsed.deletedCount === 'number' && Number.isFinite(parsed.deletedCount) ? parsed.deletedCount : 0
-      keptCount.value = kept
-      deletedCount.value = deleted
+      const parsed = JSON.parse(raw) as { ratedCount?: number; rejectedCount?: number }
+      const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
+      ratedCount.value = count(parsed.ratedCount)
+      rejectedCount.value = count(parsed.rejectedCount)
     } catch (e) {
       console.error('Failed to parse stats from localStorage', e)
-      keptCount.value = 0
-      deletedCount.value = 0
+      ratedCount.value = 0
+      rejectedCount.value = 0
     } finally {
       statsInitialized.value = true
     }
@@ -125,36 +113,22 @@ export const useUiStore = defineStore('ui', () => {
     if (!statsInitialized.value) return
     localStorage.setItem(
       statsStorageKey.value,
-      JSON.stringify({ keptCount: keptCount.value, deletedCount: deletedCount.value })
+      JSON.stringify({ ratedCount: ratedCount.value, rejectedCount: rejectedCount.value })
     )
   }
 
   watch(statsStorageKey, () => loadStats(), { immediate: true })
-  watch([keptCount, deletedCount, statsStorageKey], () => persistStats())
+  watch([ratedCount, rejectedCount, statsStorageKey], () => persistStats())
 
-  function incrementKept() {
-    keptCount.value++
-  }
-
-  function decrementKept() {
-    if (keptCount.value > 0) {
-      keptCount.value--
-    }
-  }
-
-  function incrementDeleted() {
-    deletedCount.value++
-  }
-
-  function decrementDeleted() {
-    if (deletedCount.value > 0) {
-      deletedCount.value--
-    }
+  // +1 when a photo gets a value, -1 when undo takes it back
+  function countRating(rating: number, delta: 1 | -1) {
+    const counter = rating === -1 ? rejectedCount : ratedCount
+    counter.value = Math.max(0, counter.value + delta)
   }
 
   function resetStats() {
-    keptCount.value = 0
-    deletedCount.value = 0
+    ratedCount.value = 0
+    rejectedCount.value = 0
   }
 
   return {
@@ -167,15 +141,10 @@ export const useUiStore = defineStore('ui', () => {
     toastType,
     showToast,
     toast,
-    keptCount,
-    deletedCount,
-    incrementKept,
-    decrementKept,
-    incrementDeleted,
-    decrementDeleted,
+    ratedCount,
+    rejectedCount,
+    countRating,
     resetStats,
-    skipVideos,
-    toggleSkipVideos,
     showTutorial,
     openTutorial,
     closeTutorial,
