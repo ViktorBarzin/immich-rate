@@ -48,9 +48,9 @@ function isTyping(): boolean {
   return active instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)
 }
 
-// Computer keys (src/lib/keys.ts): arrows move the slider, which saves once they stop (Enter or
-// Space saves at once, Esc cancels); 1-5 stars, R or Backspace reject, ArrowDown skip, B burst,
-// U, Ctrl+Z or Cmd+Z undo
+// Computer keys (src/lib/keys.ts): ArrowRight moves the slider, which saves once the arrows stop
+// (Enter or Space saves at once, Esc cancels); ArrowLeft takes a star back or rejects at once;
+// 1-5 stars, R or Backspace reject, ArrowDown skip, B burst, U, Ctrl+Z or Cmd+Z undo
 function handleKeydown(e: KeyboardEvent) {
   // Sheets (settings, queue, tutorial, burst) own the keyboard while open, not while closing
   if (document.querySelector('[role="dialog"]:not(.sheet-leave-active)') || isTyping()) return

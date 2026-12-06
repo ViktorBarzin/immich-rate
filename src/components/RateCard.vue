@@ -172,7 +172,7 @@ function slotLabel(rating: Rating): string {
         </span>
       </div>
       <div v-else class="rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-white">
-        {{ dragging ? 'Release to cancel' : '← reject · stars →' }}
+        {{ dragging ? 'Release to cancel' : '← again rejects · stars →' }}
       </div>
     </div>
 

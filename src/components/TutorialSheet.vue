@@ -17,7 +17,7 @@ const steps = [
     tone: 'bg-delete/15 text-delete',
     title: 'Drag left to reject',
     text: 'The photo is marked as rejected in Immich. Nothing is deleted. Let go near the middle to cancel.',
-    keys: 'Or press ← and wait a moment, or R',
+    keys: 'Or press ← or R',
   },
   {
     icon: '↓',

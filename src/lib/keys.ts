@@ -1,7 +1,8 @@
 import type { Rating } from '@/lib/rating'
 
-// Keyboard rating on a computer. Arrows move the same slider a drag moves, Enter or Space saves
-// its value; number keys and R save at once.
+// Keyboard rating on a computer. The right arrow moves the same slider a drag moves, one star per
+// press; the left arrow takes a star back, or rejects at once when no stars are showing. Number
+// keys and R save at once.
 
 // The slider the arrow keys move. value null is the centre, where saving does nothing.
 export interface KeySlider {
@@ -46,7 +47,10 @@ export function keyAction(press: KeyPress, slider: KeySlider): KeyAction {
   if (key === 'arrowdown') return { kind: 'skip' }
   if (key === 'b') return { kind: 'burst' }
   if (key === 'arrowright') return { kind: 'slide', slider: slide(slider, 1) }
-  if (key === 'arrowleft') return { kind: 'slide', slider: slide(slider, -1) }
+  if (key === 'arrowleft') {
+    const starsShowing = slider.open && slider.value !== null && slider.value > 0
+    return starsShowing ? { kind: 'slide', slider: slide(slider, -1) } : { kind: 'rate', rating: -1 }
+  }
 
   if (!slider.open) return { kind: 'none' }
   if (key === 'enter' || key === ' ') {

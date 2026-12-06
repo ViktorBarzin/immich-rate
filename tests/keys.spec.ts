@@ -27,17 +27,21 @@ describe('keyAction', () => {
     expect(press('ArrowRight', CLOSED_SLIDER, { altKey: true })).toEqual({ kind: 'none' })
   })
 
-  it('moves the slider one position per arrow, like a drag: reject, nothing, 1-5 stars', () => {
+  it('moves the slider one star per right arrow, up to 5', () => {
     expect(press('ArrowRight')).toEqual({ kind: 'slide', slider: open(1) })
-    expect(press('ArrowLeft')).toEqual({ kind: 'slide', slider: open(-1) })
     expect(press('ArrowRight', open(1))).toEqual({ kind: 'slide', slider: open(2) })
-    expect(press('ArrowLeft', open(1))).toEqual({ kind: 'slide', slider: open(null) })
-    expect(press('ArrowRight', open(-1))).toEqual({ kind: 'slide', slider: open(null) })
+    expect(press('ArrowRight', open(null))).toEqual({ kind: 'slide', slider: open(1) })
+    expect(press('ArrowRight', open(5))).toEqual({ kind: 'slide', slider: open(5) })
   })
 
-  it('stops at both ends of the slider', () => {
-    expect(press('ArrowRight', open(5))).toEqual({ kind: 'slide', slider: open(5) })
-    expect(press('ArrowLeft', open(-1))).toEqual({ kind: 'slide', slider: open(-1) })
+  it('rejects at once with the left arrow when no stars are showing', () => {
+    expect(press('ArrowLeft')).toEqual({ kind: 'rate', rating: -1 })
+    expect(press('ArrowLeft', open(null))).toEqual({ kind: 'rate', rating: -1 })
+  })
+
+  it('takes one star back with the left arrow while stars are showing', () => {
+    expect(press('ArrowLeft', open(3))).toEqual({ kind: 'slide', slider: open(2) })
+    expect(press('ArrowLeft', open(1))).toEqual({ kind: 'slide', slider: open(null) })
   })
 
   it('saves the slider value with Enter or Space', () => {

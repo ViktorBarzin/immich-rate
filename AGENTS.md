@@ -13,7 +13,8 @@ delete or trash an asset.
   - `search.ts` queue settings, `POST /search/metadata` body, date ranges, label, parsing.
   - `actions.ts` what an action writes (shown photo + unrated burst-mates, favourite = 5 stars)
     and what undo writes back.
-  - `keys.ts` computer keys: arrows move the slider, 1-5 and R save at once, Ctrl/Cmd+Z undo.
+  - `keys.ts` computer keys: → moves the slider (← takes a star back, or rejects at once with no
+    stars showing), 1-5 and R save at once, Ctrl/Cmd+Z undo.
     `src/composables/useKeySlider.ts` saves the slider value 0.8 s after the last arrow.
 - `src/composables/useRateQueue.ts` the queue: keyset paging by `fileCreatedAt` (not Immich's
   cursor, which would shift while photos leave the unrated set), cards, serialized writes, undo,
