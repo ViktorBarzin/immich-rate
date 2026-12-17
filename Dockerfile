@@ -1,7 +1,7 @@
 # Build stage
 # Runs on the build machine's platform: dist/ is plain JS/CSS, the same for every target, and
 # npm under QEMU emulation (multi-arch builds) crashes randomly.
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS builder
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /app
 
