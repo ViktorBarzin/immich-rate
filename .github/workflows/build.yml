@@ -67,7 +67,14 @@ jobs:
             git push "https://viktor:${FORGEJO_GIT_TOKEN}@forgejo.viktorbarzin.me/viktor/immich-rate.git" "$NEXT" && echo "pushed tag $NEXT to forgejo" || echo "tag push failed (non-blocking)"
           fi
           exit 0
+      # On the homelab fallback runner (runner=homelab) the image builds on the
+      # cluster's shared buildkitd, whose layer cache stays on its own disk
+      # (infra stacks/woodpecker/buildkitd.tf), so no cache crosses the
+      # internet. GitHub's runners keep the Actions cache.
       - uses: docker/setup-buildx-action@v4
+        with:
+          driver: ${{ inputs.runner == 'homelab' && 'remote' || 'docker-container' }}
+          endpoint: ${{ inputs.runner == 'homelab' && 'tcp://buildkitd.woodpecker.svc.cluster.local:1234' || '' }}
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -87,8 +94,8 @@ jobs:
           tags: |
             ghcr.io/viktorbarzin/immich-rate:${{ steps.meta.outputs.sha }}
             ghcr.io/viktorbarzin/immich-rate:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: ${{ inputs.runner != 'homelab' && 'type=gha' || '' }}
+          cache-to: ${{ inputs.runner != 'homelab' && 'type=gha,mode=max' || '' }}
       # The deploy trigger is a step here rather than a job of its own, which
       # billed a whole minute for a two-second curl.
       # Signal Woodpecker (repo 614 = ViktorBarzin/immich-rate mirror) to run
